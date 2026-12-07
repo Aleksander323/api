@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitor Giełdowy — Publiczne API (Zadanie 7)</title>
+    <meta name="description" content="Interaktywna strona z rzeczywistymi notowaniami giełdowymi, wykresem świecowym OHLCV, średnimi kroczącymi i filtrami — oparta o publiczne API bez kluczy.">
+    <style>
+        :root {
+            --bg: #0b1120;
+            --bg-alt: #0f172a;
+            --surface: rgba(30, 41, 59, 0.78);
+            --surface-solid: #1e293b;
+            --surface-soft: rgba(15, 23, 42, 0.5);
+            --border: rgba(148, 163, 184, 0.18);
+            --text: #f1f5f9;
+            --text-muted: #94a3b8;
+            --accent: #38bdf8;
+            --accent-strong: #0284c7;
+            --accent-2: #a855f7;
+            --up: #22c55e;
+            --up-bg: rgba(34, 197, 94, 0.14);
+            --down: #ef4444;
+            --down-bg: rgba(239, 68, 68, 0.14);
+            --warn: #f59e0b;
+            --warn-bg: rgba(245, 158, 11, 0.14);
+            --canvas-bg: #090f1d;
+            --grid-line: rgba(148, 163, 184, 0.12);
+            --axis-line: rgba(203, 213, 225, 0.45);
+            --shadow: 0 18px 42px rgba(2, 6, 23, 0.45);
+            --radius: 16px;
+        }
+
+        [data-theme="light"] {
+            --bg: #f8fafc;
+            --bg-alt: #f1f5f9;
+            --surface: rgba(255, 255, 255, 0.94);
+            --surface-solid: #ffffff;
+            --surface-soft: #f8fafc;
+            --border: rgba(15, 23, 42, 0.11);
+            --text: #0f172a;
+            --text-muted: #475569;
+            --accent: #0284c7;
+            --accent-strong: #0369a1;
+            --accent-2: #7c3aed;
+            --up: #16a34a;
+            --up-bg: rgba(22, 163, 74, 0.11);
+            --down: #dc2626;
+            --down-bg: rgba(220, 38, 38, 0.11);
+            --warn: #d97706;
+            --warn-bg: rgba(217, 119, 6, 0.12);
+            --canvas-bg: #ffffff;
+            --grid-line: rgba(15, 23, 42, 0.08);
+            --axis-line: rgba(51, 65, 85, 0.55);
+            --shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+            background:
+                radial-gradient(circle at 8% 4%, rgba(56, 189, 248, 0.11), transparent 34%),
+                radial-gradient(circle at 92% 6%, rgba(168, 85, 247, 0.11), transparent 36%),
+                var(--bg);
+            color: var(--text);
+            line-height: 1.55;
+            transition: background-color 0.25s ease, color 0.25s ease;
+        }
+
+        /* Pasek górny */
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: rgba(11, 17, 32, 0.84);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-bottom: 1px solid var(--border);
+        }
+
+        [data-theme="light"] .topbar {
+            background: rgba(248, 250, 252, 0.9);
+        }
+
+        .topbar-inner {
+            max-width: 1260px;
+            margin: 0 auto;
+            padding: 12px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 800;
+            font-size: 1.06rem;
+            letter-spacing: -0.02em;
+        }
+
+        .brand-logo {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            color: #ffffff;
+            display: grid;
+            place-items: center;
+            font-size: 1.05rem;
+            box-shadow: 0 4px 14px rgba(56, 189, 248, 0.3);
+        }
+
+        .top-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--up);
+        }
+
+        .status-dot.loading {
+            background: var(--warn);
+            animation: blink 1s infinite;
+        }
+
+        .status-dot.error {
+            background: var(--down);
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .auto-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .auto-label input {
+            accent-color: var(--accent);
+            width: 15px;
+            height: 15px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            min-height: 38px;
+            padding: 7px 14px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            font-size: 0.86rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.12s ease;
+        }
+
+        .btn:hover:not(:disabled) {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .btn:active:not(:disabled) {
+            transform: scale(0.98);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-strong), var(--accent-2));
+            border-color: transparent;
+            color: #ffffff;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            color: #ffffff;
+            filter: brightness(1.08);
+        }
+
+        .icon-btn {
+            width: 38px;
+            height: 38px;
+            padding: 0;
+        }
+
+        /* Główna zawartość */
+        .container {
+            max-width: 1260px;
+            margin: 0 auto;
+            padding: 24px 20px 56px;
+        }
+
+        .page-head {
+            margin-bottom: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 14px;
+        }
+
+        .page-head h1 {
+            margin: 0 0 4px 0;
+            font-size: clamp(1.5rem, 2.8vw, 2.1rem);
+            letter-spacing: -0.025em;
+            line-height: 1.2;
+        }
+
+        .page-head p {
+            margin: 0;
+            color: var(--text-muted);
+            font-size: 0.94rem;
+        }
+
+        /* Alerty błędów */
+        .alert {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 14px 16px;
+            border-radius: 12px;
+            margin-bottom: 18px;
+            border: 1px solid var(--down);
+            background: var(--down-bg);
+            color: var(--text);
+            font-size: 0.9rem;
+        }
+
+        .alert.show {
+            display: flex;
+        }
+
+        .alert-msg strong {
+            color: var(--down);
+            margin-right: 6px;
+        }
+
+        /* Karty KPI rynku */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+
+        .kpi-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 14px 16px;
+            box-shadow: var(--shadow);
+        }
+
+        .kpi-label {
+            font-size: 0.74rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            font-weight: 700;
+        }
+
+        .kpi-value {
+            margin-top: 4px;
+            font-size: 1.2rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .kpi-sub {
+            margin-top: 2px;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .pos { color: var(--up); }
+        .neg { color: var(--down); }
+
+        /* Panel wykresu */
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 20px;
+            box-shadow: var(--shadow);
+            margin-bottom: 22px;
+        }
+
+        .chart-header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 14px;
+        }
+
+        .asset-title-wrap {
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .asset-title-wrap h2 {
+            margin: 0;
+            font-size: 1.32rem;
+            letter-spacing: -0.02em;
+        }
+
+        .asset-price-big {
+            font-size: 1.35rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .chg-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .chg-badge.up {
+            background: var(--up-bg);
+            color: var(--up);
+        }
+
+        .chg-badge.down {
+            background: var(--down-bg);
+            color: var(--down);
+        }
+
+        .chart-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .seg-group {
+            display: inline-flex;
+            padding: 3px;
+            border-radius: 10px;
+            background: var(--surface-soft);
+            border: 1px solid var(--border);
+            gap: 2px;
+        }
+
+        .seg-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            padding: 6px 10px;
+            border-radius: 7px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .seg-btn:hover {
+            color: var(--text);
+        }
+
+        .seg-btn.active {
+            background: var(--accent);
+            color: #0b1120;
+        }
+
+        [data-theme="light"] .seg-btn.active {
+            color: #ffffff;
+        }
+
+        .sma-toggles {
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .sma-toggles label {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .sma-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .ohlc-hud {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            padding: 8px 12px;
+            margin-bottom: 10px;
+            border-radius: 10px;
+            background: var(--surface-soft);
+            border: 1px solid var(--border);
+            font-size: 0.82rem;
+            font-variant-numeric: tabular-nums;
+            color: var(--text-muted);
+        }
+
+        .ohlc-hud strong {
+            color: var(--text);
+            margin-left: 3px;
+        }
+
+        .canvas-wrap {
+            position: relative;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            background: var(--canvas-bg);
+        }
+
+        #marketChart {
+            display: block;
+            width: 100%;
+            height: 390px;
+            cursor: crosshair;
+            touch-action: pan-y;
+        }
+
+        .chart-overlay {
+            position: absolute;
+            inset: 0;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 20px;
+            text-align: center;
+            background: rgba(9, 15, 29, 0.78);
+            backdrop-filter: blur(4px);
+            z-index: 5;
+        }
+
+        [data-theme="light"] .chart-overlay {
+            background: rgba(255, 255, 255, 0.84);
+        }
+
+        .chart-overlay.show {
+            display: flex;
+        }
+
+        .spinner {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 3px solid var(--border);
+            border-top-color: var(--accent);
+            animation: spin 0.75s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .chart-stats {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 14px;
+        }
+
+        .mini-stat {
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: var(--surface-soft);
+            border: 1px solid var(--border);
+        }
+
+        .mini-stat .lbl {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+        }
+
+        .mini-stat .val {
+            font-size: 0.98rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            margin-top: 2px;
+        }
+
+        /* Filtry i dodawanie własnego tickera */
+        .filters-bar {
+            display: grid;
+            grid-template-columns: 1.3fr repeat(3, minmax(140px, 0.85fr)) 1.3fr;
+            gap: 10px;
+            margin-bottom: 16px;
+            align-items: end;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .field label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+        }
+
+        .input,
+        .select {
+            width: 100%;
+            min-height: 40px;
+            padding: 8px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--surface-soft);
+            color: var(--text);
+            font-size: 0.9rem;
+            outline: none;
+            transition: border-color 0.16s ease;
+        }
+
+        .input:focus,
+        .select:focus {
+            border-color: var(--accent);
+        }
+
+        .custom-ticker-row {
+            display: flex;
+            gap: 6px;
+        }
+
+        .inline-err {
+            display: none;
+            margin-bottom: 12px;
+            padding: 10px 13px;
+            border-radius: 10px;
+            border: 1px solid var(--down);
+            background: var(--down-bg);
+            font-size: 0.85rem;
+        }
+
+        .inline-err.show {
+            display: block;
+        }
+
+        /* Tabela notowań */
+        .table-wrap {
+            overflow-x: auto;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 720px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        thead th {
+            padding: 12px 14px;
+            text-align: right;
+            font-size: 0.76rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            background: var(--surface-soft);
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+            user-select: none;
+        }
+
+        thead th:first-child,
+        thead th:nth-child(2) {
+            text-align: left;
+        }
+
+        thead th.sortable {
+            cursor: pointer;
+        }
+
+        thead th.sortable:hover {
+            color: var(--accent);
+        }
+
+        tbody td {
+            padding: 12px 14px;
+            text-align: right;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.92rem;
+            white-space: nowrap;
+        }
+
+        tbody td:first-child,
+        tbody td:nth-child(2) {
+            text-align: left;
+        }
+
+        tbody tr {
+            cursor: pointer;
+            transition: background-color 0.14s ease;
+        }
+
+        tbody tr:hover {
+            background: rgba(56, 189, 248, 0.08);
+        }
+
+        tbody tr.active-row {
+            background: rgba(56, 189, 248, 0.14);
+        }
+
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .sym-cell {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .sym-badge {
+            padding: 4px 8px;
+            border-radius: 8px;
+            background: rgba(56, 189, 248, 0.14);
+            color: var(--accent);
+            font-weight: 800;
+            font-size: 0.82rem;
+        }
+
+        .sym-name {
+            font-weight: 700;
+        }
+
+        .sym-pair {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            margin-left: 4px;
+        }
+
+        .cat-pill {
+            display: inline-block;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            background: var(--surface-soft);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+        }
+
+        .empty-state {
+            padding: 32px 16px;
+            text-align: center;
+            color: var(--text-muted);
+        }
+
+        footer {
+            margin-top: 12px;
+            text-align: center;
+            font-size: 0.83rem;
+            color: var(--text-muted);
+        }
+
+        @media (max-width: 1020px) {
+            .kpi-grid,
+            .chart-stats {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .filters-bar {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .filters-bar .field:last-child {
+                grid-column: 1 / -1;
+            }
+        }
+
+        @media (max-width: 640px) {
+            .container {
+                padding: 16px 12px 44px;
+            }
+
+            .panel {
+                padding: 14px;
+            }
+
+            .kpi-grid,
+            .chart-stats,
+            .filters-bar {
+                grid-template-columns: 1fr;
+            }
+
+            #marketChart {
+                height: 310px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <span class="brand-logo">₿</span>
+                <span>Monitor Giełdowy</span>
+            </div>
+
+            <div class="top-controls">
+                <div class="status-pill" id="statusPill">
+                    <span class="status-dot loading" id="statusDot"></span>
+                    <span id="statusText">Łączenie z API…</span>
+                </div>
+
+                <label class="auto-label" title="Automatyczne odświeżanie notowań co 30 sekund">
+                    <input type="checkbox" id="autoRefreshCheck" checked>
+                    <span>Auto 30s</span>
+                </label>
+
+                <button type="button" class="btn" id="refreshBtn">↻ Odśwież</button>
+                <button type="button" class="btn icon-btn" id="themeToggle" aria-label="Przełącz motyw" title="Zmień motyw">☀️</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="page-head">
+            <div>
+                <h1>Rzeczywiste dane giełdowe z publicznego API</h1>
+                <p>Notowania 24h i historyczne świece OHLCV pobierane bezpośrednio w przeglądarce z publicznego endpointu Binance Market Data (bez kluczy API).</p>
+            </div>
+        </div>
+
+        <!-- Globalny baner błędów sieci / API -->
+        <div class="alert" id="globalError" role="alert">
+            <div class="alert-msg">
+                <strong>Błąd pobierania danych:</strong>
+                <span id="globalErrorText"></span>
+            </div>
+            <button type="button" class="btn btn-primary" id="retryGlobalBtn">Spróbuj ponownie</button>
+        </div>
+
+        <!-- Podsumowanie obserwowanego rynku -->
+        <section class="kpi-grid" aria-label="Podsumowanie rynku">
+            <div class="kpi-card">
+                <div class="kpi-label">Śledzone instrumenty</div>
+                <div class="kpi-value" id="kpiCount">—</div>
+                <div class="kpi-sub" id="kpiBreadth">Wzrosty / spadki 24h</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Łączny wolumen 24h</div>
+                <div class="kpi-value" id="kpiVolume">—</div>
+                <div class="kpi-sub">Obrót na wybranych parach</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Lider wzrostów 24h</div>
+                <div class="kpi-value pos" id="kpiTopGainer">—</div>
+                <div class="kpi-sub" id="kpiTopGainerSub">—</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Największy spadek 24h</div>
+                <div class="kpi-value neg" id="kpiTopLoser">—</div>
+                <div class="kpi-sub" id="kpiTopLoserSub">—</div>
+            </div>
+        </section>
+
+        <!-- Panel interaktywnego wykresu -->
+        <section class="panel" aria-label="Wykres notowań">
+            <div class="chart-header">
+                <div class="asset-title-wrap">
+                    <h2 id="chartAssetName">Bitcoin (BTCUSDT)</h2>
+                    <span class="asset-price-big" id="chartAssetPrice">—</span>
+                    <span class="chg-badge up" id="chartAssetChg">—</span>
+                </div>
+
+                <div class="chart-toolbar">
+                    <div class="seg-group" id="intervalGroup" role="group" aria-label="Interwał świec">
+                        <button type="button" class="seg-btn" data-interval="15m">15m</button>
+                        <button type="button" class="seg-btn" data-interval="1h">1h</button>
+                        <button type="button" class="seg-btn" data-interval="4h">4h</button>
+                        <button type="button" class="seg-btn active" data-interval="1d">1d</button>
+                        <button type="button" class="seg-btn" data-interval="1w">1w</button>
+                    </div>
+
+                    <div class="seg-group" id="limitGroup" role="group" aria-label="Liczba okresów">
+                        <button type="button" class="seg-btn" data-limit="30">30</button>
+                        <button type="button" class="seg-btn active" data-limit="60">60</button>
+                        <button type="button" class="seg-btn" data-limit="120">120</button>
+                    </div>
+
+                    <div class="seg-group" id="chartTypeGroup" role="group" aria-label="Typ wykresu">
+                        <button type="button" class="seg-btn active" data-type="candle">Świece</button>
+                        <button type="button" class="seg-btn" data-type="line">Linia</button>
+                    </div>
+
+                    <div class="sma-toggles">
+                        <label>
+                            <input type="checkbox" id="showSma7" checked>
+                            <span class="sma-dot" style="background: #f59e0b;"></span>SMA(7)
+                        </label>
+                        <label>
+                            <input type="checkbox" id="showSma20" checked>
+                            <span class="sma-dot" style="background: #a855f7;"></span>SMA(20)
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="ohlc-hud" id="ohlcHud">
+                <span>Najedź kursorem na wykres, aby odczytać dokładne wartości OHLCV dla wybranej świecy.</span>
+            </div>
+
+            <div class="canvas-wrap">
+                <canvas id="marketChart"></canvas>
+                <div class="chart-overlay show" id="chartLoading">
+                    <div class="spinner"></div>
+                    <span>Pobieranie danych historycznych z API…</span>
+                </div>
+                <div class="chart-overlay" id="chartError">
+                    <strong style="color: var(--down);">Nie udało się pobrać wykresu</strong>
+                    <span id="chartErrorText" style="color: var(--text-muted); max-width: 460px;"></span>
+                    <button type="button" class="btn btn-primary" id="retryChartBtn">Ponów pobieranie wykresu</button>
+                </div>
+            </div>
+
+            <div class="chart-stats">
+                <div class="mini-stat">
+                    <div class="lbl">Zwrot w wybranym oknie</div>
+                    <div class="val" id="statPeriodRet">—</div>
+                </div>
+                <div class="mini-stat">
+                    <div class="lbl">Minimum w oknie</div>
+                    <div class="val" id="statPeriodLow">—</div>
+                </div>
+                <div class="mini-stat">
+                    <div class="lbl">Maksimum w oknie</div>
+                    <div class="val" id="statPeriodHigh">—</div>
+                </div>
+                <div class="mini-stat">
+                    <div class="lbl">Zmienność log-zwrotów (σ)</div>
+                    <div class="val" id="statVolatility">—</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Panel filtrów i tabeli notowań -->
+        <section class="panel" aria-label="Tabela notowań i filtry">
+            <div class="filters-bar">
+                <div class="field">
+                    <label for="searchInput">Szukaj instrumentu</label>
+                    <input type="search" id="searchInput" class="input" placeholder="np. BTC, Solana, Gold…">
+                </div>
+
+                <div class="field">
+                    <label for="categoryFilter">Kategoria</label>
+                    <select id="categoryFilter" class="select">
+                        <option value="all">Wszystkie</option>
+                        <option value="L1">Sieci główne (L1)</option>
+                        <option value="DeFi">DeFi / Infrastruktura</option>
+                        <option value="Payment">Płatności / Surowce</option>
+                        <option value="Custom">Dodane ręcznie</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="trendFilter">Zmiana 24h</label>
+                    <select id="trendFilter" class="select">
+                        <option value="all">Wszystkie</option>
+                        <option value="up">Tylko wzrosty (+)</option>
+                        <option value="down">Tylko spadki (−)</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="sortSelect">Sortowanie</label>
+                    <select id="sortSelect" class="select">
+                        <option value="quoteVolume:desc">Wolumen 24h (malejąco)</option>
+                        <option value="priceChangePercent:desc">Zmiana 24h (najwyższe)</option>
+                        <option value="priceChangePercent:asc">Zmiana 24h (najniższe)</option>
+                        <option value="lastPrice:desc">Cena (malejąco)</option>
+                        <option value="symbol:asc">Nazwa (A → Z)</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="customTickerInput">Dodaj dowolny ticker z API</label>
+                    <div class="custom-ticker-row">
+                        <input type="text" id="customTickerInput" class="input" placeholder="np. DOTUSDT lub BTCEUR" autocomplete="off">
+                        <button type="button" class="btn btn-primary" id="addTickerBtn">Dodaj</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="inline-err" id="customTickerError" role="alert"></div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th class="sortable" data-sort="symbol">Instrument</th>
+                            <th>Kategoria</th>
+                            <th class="sortable" data-sort="lastPrice">Cena</th>
+                            <th class="sortable" data-sort="priceChangePercent">Zmiana 24h</th>
+                            <th>Min / Max 24h</th>
+                            <th class="sortable" data-sort="quoteVolume">Wolumen 24h</th>
+                            <th>Transakcje 24h</th>
+                        </tr>
+                    </thead>
+                    <tbody id="marketTableBody">
+                        <tr>
+                            <td colspan="7" class="empty-state">Ładowanie notowań z publicznego API…</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <footer>
+            Źródło danych: publiczne REST API <code>https://data-api.binance.vision/api/v3/</code> (endpointy <code>ticker/24hr</code> oraz <code>klines</code>, bez kluczy autoryzacyjnych). Kliknij wiersz w tabeli, aby wyświetlić jego wykres.
+        </footer>
+    </main>
+
+    <script>
+        /* =========================================================
+           KONFIGURACJA PUBLICZNEGO API I DOMYŚLNE INSTRUMENTY
+           ========================================================= */
+        const API_BASE = "https://data-api.binance.vision/api/v3";
+
+        const ASSET_CATALOG = {
+            BTCUSDT:  { name: "Bitcoin",     short: "BTC",  category: "L1",      quote: "USDT" },
+            ETHUSDT:  { name: "Ethereum",    short: "ETH",  category: "L1",      quote: "USDT" },
+            BNBUSDT:  { name: "BNB",         short: "BNB",  category: "L1",      quote: "USDT" },
+            SOLUSDT:  { name: "Solana",      short: "SOL",  category: "L1",      quote: "USDT" },
+            XRPUSDT:  { name: "XRP",         short: "XRP",  category: "Payment", quote: "USDT" },
+            ADAUSDT:  { name: "Cardano",     short: "ADA",  category: "L1",      quote: "USDT" },
+            DOGEUSDT: { name: "Dogecoin",    short: "DOGE", category: "Payment", quote: "USDT" },
+            AVAXUSDT: { name: "Avalanche",   short: "AVAX", category: "L1",      quote: "USDT" },
+            LINKUSDT: { name: "Chainlink",   short: "LINK", category: "DeFi",    quote: "USDT" },
+            UNIUSDT:  { name: "Uniswap",     short: "UNI",  category: "DeFi",    quote: "USDT" },
+            LTCUSDT:  { name: "Litecoin",    short: "LTC",  category: "Payment", quote: "USDT" },
+            PAXGUSDT: { name: "PAX Gold",    short: "PAXG", category: "Payment", quote: "USDT" }
+        };
+
+        const CATEGORY_LABELS = {
+            L1: "Sieć główna (L1)",
+            DeFi: "DeFi / Infrastruktura",
+            Payment: "Płatności / Surowce",
+            Custom: "Dodany ręcznie"
+        };
+
+        /* =========================================================
+           STAN APLIKACJI
+           ========================================================= */
+        let trackedSymbols = Object.keys(ASSET_CATALOG);
+        let marketData = []; // tablica sparsowanych obiektów 24hr
+        let selectedSymbol = "BTCUSDT";
+        let chartInterval = "1d";
+        let chartLimit = 60;
+        let chartType = "candle";
+        let klinesData = [];
+        let hoverIndex = null;
+        let autoRefreshTimer = null;
+        let klinesAbortCtrl = null;
+
+        // Elementy DOM
+        const statusDot = document.getElementById("statusDot");
+        const statusText = document.getElementById("statusText");
+        const globalError = document.getElementById("globalError");
+        const globalErrorText = document.getElementById("globalErrorText");
+        const customTickerError = document.getElementById("customTickerError");
+        const chartLoading = document.getElementById("chartLoading");
+        const chartError = document.getElementById("chartError");
+        const chartErrorText = document.getElementById("chartErrorText");
+        const marketTableBody = document.getElementById("marketTableBody");
+        const ohlcHud = document.getElementById("ohlcHud");
+        const canvas = document.getElementById("marketChart");
+
+        const searchInput = document.getElementById("searchInput");
+        const categoryFilter = document.getElementById("categoryFilter");
+        const trendFilter = document.getElementById("trendFilter");
+        const sortSelect = document.getElementById("sortSelect");
+        const customTickerInput = document.getElementById("customTickerInput");
+        const showSma7 = document.getElementById("showSma7");
+        const showSma20 = document.getElementById("showSma20");
+        const autoRefreshCheck = document.getElementById("autoRefreshCheck");
+
+        /* =========================================================
+           NARZĘDZIA: FETCH Z TIMEOUTEM, FORMATOWANIE I ANALITYKA
+           ========================================================= */
+        async function fetchJSON(url, { timeoutMs = 10000, signal = null } = {}) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort("timeout"), timeoutMs);
+
+            const onExternalAbort = () => ctrl.abort("external");
+            if (signal) {
+                if (signal.aborted) {
+                    clearTimeout(timer);
+                    throw new DOMException("Przerwano zapytanie", "AbortError");
+                }
+                signal.addEventListener("abort", onExternalAbort, { once: true });
+            }
+
+            try {
+                const res = await fetch(url, { signal: ctrl.signal });
+                let payload = null;
+                try {
+                    payload = await res.json();
+                } catch (_) {
+                    payload = null;
+                }
+
+                if (!res.ok) {
+                    const apiCode = payload && payload.code;
+                    if (apiCode === -1121) {
+                        throw new Error("Nie znaleziono takiego symbolu na giełdzie Binance (kod -1121).");
+                    }
+                    if (res.status === 429 || res.status === 418) {
+                        throw new Error("Przekroczono limit zapytań publicznego API (HTTP 429). Odczekaj chwilę i spróbuj ponownie.");
+                    }
+                    if (res.status >= 500) {
+                        throw new Error(`Serwer API zwrócił błąd tymczasowy (HTTP ${res.status}).`); } const detail = payload && payload.msg ? ` (${payload.msg})` : "";
+                    throw new Error(`Błąd odpowiedzi API: HTTP ${res.status}${detail}.`);
+                }
+
+                if (!payload) {
+                    throw new Error("Otrzymano niepoprawną odpowiedź JSON z serwera API.");
+                }
+                return payload;
+            } catch (err) {
+                if (err.name === "AbortError") {
+                    if (ctrl.signal.reason === "timeout") {
+                        throw new Error("Przekroczono limit czasu oczekiwania (10 s). Sprawdź połączenie sieciowe.");
+                    }
+                    throw err; // anulowane celowo przez nowsze żądanie
+                }
+                if (err instanceof TypeError) {
+                    throw new Error("Brak połączenia z serwerem API (offline lub zablokowane połączenie sieciowe).");
+                }
+                throw err;
+            } finally {
+                clearTimeout(timer);
+                if (signal) signal.removeEventListener("abort", onExternalAbort);
+            }
+        }
+
+        function getMeta(symbol) {
+            if (ASSET_CATALOG[symbol]) return ASSET_CATALOG[symbol];
+            const quote = ["USDT", "USDC", "EUR", "PLN", "BTC"].find((q) => symbol.endsWith(q)) || "";
+            const short = quote ? symbol.slice(0, -quote.length) : symbol;
+            return { name: short || symbol, short: short || symbol, category: "Custom", quote: quote || "USD" };
+        }
+
+        function formatPrice(val) {
+            if (!Number.isFinite(val)) return "—";
+            const abs = Math.abs(val);
+            let digits = 2;
+            if (abs < 0.01) digits = 6;
+            else if (abs < 1) digits = 4;
+            else if (abs < 10) digits = 3;
+            return val.toLocaleString("pl-PL", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+        }
+
+        function formatCompactVolume(val) {
+            if (!Number.isFinite(val)) return "—";
+            if (val >= 1e9) return `${(val / 1e9).toLocaleString("pl-PL", { maximumFractionDigits: 2 })} mld`; if (val >= 1e6) return `${(val / 1e6).toLocaleString("pl-PL", { maximumFractionDigits: 2 })} mln`;
+            if (val >= 1e3) return `${(val / 1e3).toLocaleString("pl-PL", { maximumFractionDigits: 1 })} tys.`; return val.toLocaleString("pl-PL", { maximumFractionDigits: 0 }); }  function formatPercent(val) { if (!Number.isFinite(val)) return "—"; const sign = val > 0 ? "+" : ""; return `${sign}${val.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\%`; }  function formatDateLabel(ms, interval) { const d = new Date(ms); if (interval === "1d" \vert{}\vert{} interval === "1w") { return d.toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit", year: "2-digit" }); } return d.toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }  function calcSMA(candles, period) { const out = new Array(candles.length).fill(null); let sum = 0; for (let i = 0; i < candles.length; i++) { sum += candles[i].close; if (i >= period) sum -= candles[i - period].close; if (i >= period - 1) out[i] = sum / period; } return out; }  function setStatus(state, text) { statusDot.className = "status-dot" + (state === "loading" ? " loading" : state === "error" ? " error" : ""); statusText.textContent = text; }  function parseTickerRow(raw) { const meta = getMeta(raw.symbol); return { symbol: raw.symbol, name: meta.name, short: meta.short, category: meta.category, quote: meta.quote, lastPrice: parseFloat(raw.lastPrice), priceChange: parseFloat(raw.priceChange), priceChangePercent: parseFloat(raw.priceChangePercent), highPrice: parseFloat(raw.highPrice), lowPrice: parseFloat(raw.lowPrice), quoteVolume: parseFloat(raw.quoteVolume), count: Number(raw.count) }; }  /* ========================================================= POBIERANIE DANYCH Z PUBLICZNEGO API ========================================================= */ async function loadMarketOverview() { setStatus("loading", "Pobieranie notowań…"); globalError.classList.remove("show");  try { const symbolsParam = encodeURIComponent(JSON.stringify(trackedSymbols)); const url = `${API_BASE}/ticker/24hr?symbols=${symbolsParam}`; const data = await fetchJSON(url);  marketData = data.map(parseTickerRow); updateKPIs(); updateChartHeaderFromTicker(); renderTable();  const nowStr = new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); setStatus("ok", `Aktualizacja: ${nowStr}`);
+            } catch (err) {
+                if (err.name === "AbortError") return;
+                setStatus("error", "Błąd połączenia");
+                globalErrorText.textContent = err.message;
+                globalError.classList.add("show");
+                if (marketData.length === 0) {
+                    marketTableBody.innerHTML = `<tr><td colspan="7" class="empty-state">Brak danych — użyj przycisku „Spróbuj ponownie” powyżej.</td></tr>`;
+                }
+            }
+        }
+
+        async function loadKlines(symbol) {
+            if (klinesAbortCtrl) klinesAbortCtrl.abort();
+            klinesAbortCtrl = new AbortController();
+
+            chartError.classList.remove("show");
+            chartLoading.classList.add("show");
+
+            try {
+                const url = `${API_BASE}/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(chartInterval)}&limit=${chart
