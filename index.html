@@ -1078,7 +1078,9 @@
                         throw new Error("Przekroczono limit zapytań publicznego API (HTTP 429). Odczekaj chwilę i spróbuj ponownie.");
                     }
                     if (res.status >= 500) {
-                        throw new Error(`Serwer API zwrócił błąd tymczasowy (HTTP ${res.status}).`); } const detail = payload && payload.msg ? ` (${payload.msg})` : "";
+                        throw new Error(`Serwer API zwrócił błąd tymczasowy (HTTP ${res.status}).`);
+                    }
+                    const detail = payload && payload.msg ? ` (${payload.msg})` : "";
                     throw new Error(`Błąd odpowiedzi API: HTTP ${res.status}${detail}.`);
                 }
 
@@ -1122,8 +1124,79 @@
 
         function formatCompactVolume(val) {
             if (!Number.isFinite(val)) return "—";
-            if (val >= 1e9) return `${(val / 1e9).toLocaleString("pl-PL", { maximumFractionDigits: 2 })} mld`; if (val >= 1e6) return `${(val / 1e6).toLocaleString("pl-PL", { maximumFractionDigits: 2 })} mln`;
-            if (val >= 1e3) return `${(val / 1e3).toLocaleString("pl-PL", { maximumFractionDigits: 1 })} tys.`; return val.toLocaleString("pl-PL", { maximumFractionDigits: 0 }); }  function formatPercent(val) { if (!Number.isFinite(val)) return "—"; const sign = val > 0 ? "+" : ""; return `${sign}${val.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\%`; }  function formatDateLabel(ms, interval) { const d = new Date(ms); if (interval === "1d" \vert{}\vert{} interval === "1w") { return d.toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit", year: "2-digit" }); } return d.toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }  function calcSMA(candles, period) { const out = new Array(candles.length).fill(null); let sum = 0; for (let i = 0; i < candles.length; i++) { sum += candles[i].close; if (i >= period) sum -= candles[i - period].close; if (i >= period - 1) out[i] = sum / period; } return out; }  function setStatus(state, text) { statusDot.className = "status-dot" + (state === "loading" ? " loading" : state === "error" ? " error" : ""); statusText.textContent = text; }  function parseTickerRow(raw) { const meta = getMeta(raw.symbol); return { symbol: raw.symbol, name: meta.name, short: meta.short, category: meta.category, quote: meta.quote, lastPrice: parseFloat(raw.lastPrice), priceChange: parseFloat(raw.priceChange), priceChangePercent: parseFloat(raw.priceChangePercent), highPrice: parseFloat(raw.highPrice), lowPrice: parseFloat(raw.lowPrice), quoteVolume: parseFloat(raw.quoteVolume), count: Number(raw.count) }; }  /* ========================================================= POBIERANIE DANYCH Z PUBLICZNEGO API ========================================================= */ async function loadMarketOverview() { setStatus("loading", "Pobieranie notowań…"); globalError.classList.remove("show");  try { const symbolsParam = encodeURIComponent(JSON.stringify(trackedSymbols)); const url = `${API_BASE}/ticker/24hr?symbols=${symbolsParam}`; const data = await fetchJSON(url);  marketData = data.map(parseTickerRow); updateKPIs(); updateChartHeaderFromTicker(); renderTable();  const nowStr = new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); setStatus("ok", `Aktualizacja: ${nowStr}`);
+            if (val >= 1e9) return `${(val / 1e9).toLocaleString("pl-PL", { maximumFractionDigits: 2 })} mld`;
+            if (val >= 1e6) return `${(val / 1e6).toLocaleString("pl-PL", { maximumFractionDigits: 2 })} mln`;
+            if (val >= 1e3) return `${(val / 1e3).toLocaleString("pl-PL", { maximumFractionDigits: 1 })} tys.`;
+            return val.toLocaleString("pl-PL", { maximumFractionDigits: 0 });
+        }
+
+        function formatPercent(val) {
+            if (!Number.isFinite(val)) return "—";
+            const sign = val > 0 ? "+" : "";
+            return `${sign}${val.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+        }
+
+        function formatDateLabel(ms, interval) {
+            const d = new Date(ms);
+            if (interval === "1d" || interval === "1w") {
+                return d.toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit", year: "2-digit" });
+            }
+            return d.toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+        }
+
+        function calcSMA(candles, period) {
+            const out = new Array(candles.length).fill(null);
+            let sum = 0;
+            for (let i = 0; i < candles.length; i++) {
+                sum += candles[i].close;
+                if (i >= period) sum -= candles[i - period].close;
+                if (i >= period - 1) out[i] = sum / period;
+            }
+            return out;
+        }
+
+        function setStatus(state, text) {
+            statusDot.className = "status-dot" + (state === "loading" ? " loading" : state === "error" ? " error" : "");
+            statusText.textContent = text;
+        }
+
+        function parseTickerRow(raw) {
+            const meta = getMeta(raw.symbol);
+            return {
+                symbol: raw.symbol,
+                name: meta.name,
+                short: meta.short,
+                category: meta.category,
+                quote: meta.quote,
+                lastPrice: parseFloat(raw.lastPrice),
+                priceChange: parseFloat(raw.priceChange),
+                priceChangePercent: parseFloat(raw.priceChangePercent),
+                highPrice: parseFloat(raw.highPrice),
+                lowPrice: parseFloat(raw.lowPrice),
+                quoteVolume: parseFloat(raw.quoteVolume),
+                count: Number(raw.count)
+            };
+        }
+
+        /* =========================================================
+           POBIERANIE DANYCH Z PUBLICZNEGO API
+           ========================================================= */
+        async function loadMarketOverview() {
+            setStatus("loading", "Pobieranie notowań…");
+            globalError.classList.remove("show");
+
+            try {
+                const symbolsParam = encodeURIComponent(JSON.stringify(trackedSymbols));
+                const url = `${API_BASE}/ticker/24hr?symbols=${symbolsParam}`;
+                const data = await fetchJSON(url);
+
+                marketData = data.map(parseTickerRow);
+                updateKPIs();
+                updateChartHeaderFromTicker();
+                renderTable();
+
+                const nowStr = new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+                setStatus("ok", `Aktualizacja: ${nowStr}`);
             } catch (err) {
                 if (err.name === "AbortError") return;
                 setStatus("error", "Błąd połączenia");
@@ -1143,4 +1216,624 @@
             chartLoading.classList.add("show");
 
             try {
-                const url = `${API_BASE}/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(chartInterval)}&limit=${chart
+                const url = `${API_BASE}/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(chartInterval)}&limit=${chartLimit}`;
+                const raw = await fetchJSON(url, { signal: klinesAbortCtrl.signal });
+
+                klinesData = raw.map((k) => ({
+                    openTime: Number(k[0]),
+                    open: parseFloat(k[1]),
+                    high: parseFloat(k[2]),
+                    low: parseFloat(k[3]),
+                    close: parseFloat(k[4]),
+                    volume: parseFloat(k[5]),
+                    quoteVolume: parseFloat(k[7])
+                }));
+
+                hoverIndex = null;
+                chartLoading.classList.remove("show");
+                updateChartStats();
+                updateOhlcHud(klinesData.length - 1);
+                drawChart();
+            } catch (err) {
+                if (err.name === "AbortError") return;
+                chartLoading.classList.remove("show");
+                chartErrorText.textContent = err.message;
+                chartError.classList.add("show");
+            }
+        }
+
+        async function addCustomTicker() {
+            customTickerError.classList.remove("show");
+            const sym = customTickerInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+            if (!sym || sym.length < 4 || sym.length > 20) {
+                customTickerError.textContent = "Podaj poprawny symbol pary z giełdy Binance (np. DOTUSDT, AAVEUSDT, BTCEUR).";
+                customTickerError.classList.add("show");
+                return;
+            }
+
+            if (trackedSymbols.includes(sym)) {
+                customTickerInput.value = "";
+                selectSymbol(sym);
+                return;
+            }
+
+            const btn = document.getElementById("addTickerBtn");
+            btn.disabled = true;
+            btn.textContent = "…";
+
+            try {
+                const raw = await fetchJSON(`${API_BASE}/ticker/24hr?symbol=${encodeURIComponent(sym)}`);
+                const parsed = parseTickerRow(raw);
+                trackedSymbols.push(sym);
+                marketData.push(parsed);
+                customTickerInput.value = "";
+
+                updateKPIs();
+                renderTable();
+                selectSymbol(sym);
+            } catch (err) {
+                customTickerError.textContent = `Nie udało się dodać „${sym}”: ${err.message}`;
+                customTickerError.classList.add("show");
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "Dodaj";
+            }
+        }
+
+        /* =========================================================
+           AKTUALIZACJA KPI, FILTROWANIE I TABELA
+           ========================================================= */
+        function updateKPIs() {
+            if (!marketData.length) return;
+
+            const gainers = marketData.filter((d) => d.priceChangePercent >= 0).length;
+            const losers = marketData.length - gainers;
+            const totalVol = marketData.reduce((acc, d) => acc + (Number.isFinite(d.quoteVolume) ? d.quoteVolume : 0), 0);
+
+            const sortedByChg = [...marketData].sort((a, b) => b.priceChangePercent - a.priceChangePercent);
+            const topG = sortedByChg[0];
+            const topL = sortedByChg[sortedByChg.length - 1];
+
+            document.getElementById("kpiCount").textContent = String(marketData.length);
+            document.getElementById("kpiBreadth").textContent = `${gainers} na plusie · ${losers} na minusie`;
+            document.getElementById("kpiVolume").textContent = `${formatCompactVolume(totalVol)} $`;
+
+            document.getElementById("kpiTopGainer").textContent = `${topG.short} (${formatPercent(topG.priceChangePercent)})`;
+            document.getElementById("kpiTopGainerSub").textContent = `${formatPrice(topG.lastPrice)} ${topG.quote}`;
+
+            document.getElementById("kpiTopLoser").textContent = `${topL.short} (${formatPercent(topL.priceChangePercent)})`;
+            document.getElementById("kpiTopLoserSub").textContent = `${formatPrice(topL.lastPrice)} ${topL.quote}`;
+        }
+
+        function updateChartHeaderFromTicker() {
+            const item = marketData.find((d) => d.symbol === selectedSymbol);
+            const meta = getMeta(selectedSymbol);
+            document.getElementById("chartAssetName").textContent = `${meta.name} (${selectedSymbol})`;
+
+            if (!item) return;
+            document.getElementById("chartAssetPrice").textContent = `${formatPrice(item.lastPrice)} ${item.quote}`;
+            const chgEl = document.getElementById("chartAssetChg");
+            chgEl.textContent = `${formatPercent(item.priceChangePercent)} (24h)`;
+            chgEl.className = `chg-badge ${item.priceChangePercent >= 0 ? "up" : "down"}`;
+        }
+
+        function getFilteredAndSortedData() {
+            const q = searchInput.value.trim().toLowerCase();
+            const cat = categoryFilter.value;
+            const trend = trendFilter.value;
+            const [sortKey, sortDir] = sortSelect.value.split(":");
+
+            let list = marketData.filter((d) => {
+                if (q && !d.symbol.toLowerCase().includes(q) && !d.name.toLowerCase().includes(q)) {
+                    return false;
+                }
+                if (cat !== "all" && d.category !== cat) return false;
+                if (trend === "up" && d.priceChangePercent < 0) return false;
+                if (trend === "down" && d.priceChangePercent >= 0) return false;
+                return true;
+            });
+
+            list.sort((a, b) => {
+                let cmp = 0;
+                if (sortKey === "symbol") cmp = a.symbol.localeCompare(b.symbol);
+                else cmp = a[sortKey] - b[sortKey];
+                return sortDir === "asc" ? cmp : -cmp;
+            });
+
+            return list;
+        }
+
+        function renderTable() {
+            const rows = getFilteredAndSortedData();
+
+            if (rows.length === 0) {
+                marketTableBody.innerHTML = `
+                    <tr>
+                        <td colspan="7" class="empty-state">
+                            Brak instrumentów spełniających wybrane kryteria filtrowania.
+                            <div style="margin-top: 10px;">
+                                <button type="button" class="btn" id="clearFiltersBtn">Wyczyść filtry</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                const clearBtn = document.getElementById("clearFiltersBtn");
+                if (clearBtn) {
+                    clearBtn.addEventListener("click", () => {
+                        searchInput.value = "";
+                        categoryFilter.value = "all";
+                        trendFilter.value = "all";
+                        renderTable();
+                    });
+                }
+                return;
+            }
+
+            marketTableBody.innerHTML = rows.map((d) => {
+                const isUp = d.priceChangePercent >= 0;
+                const activeCls = d.symbol === selectedSymbol ? "active-row" : "";
+                return `
+                    <tr class="${activeCls}" data-symbol="${d.symbol}">
+                        <td>
+                            <div class="sym-cell">
+                                <span class="sym-badge">${d.short}</span>
+                                <div>
+                                    <span class="sym-name">${d.name}</span>
+                                    <span class="sym-pair">${d.symbol}</span>
+                                </div>
+                            </div>
+                        </td>
+                        <td><span class="cat-pill">${CATEGORY_LABELS[d.category] || d.category}</span></td>
+                        <td><strong>${formatPrice(d.lastPrice)}</strong> <span style="color: var(--text-muted); font-size: 0.78rem;">${d.quote}</span></td>
+                        <td><span class="chg-badge ${isUp ? "up" : "down"}">${formatPercent(d.priceChangePercent)}</span></td>
+                        <td style="color: var(--text-muted); font-size: 0.85rem;">${formatPrice(d.lowPrice)} / ${formatPrice(d.highPrice)}</td>
+                        <td>${formatCompactVolume(d.quoteVolume)} ${d.quote}</td>
+                        <td>${d.count.toLocaleString("pl-PL")}</td>
+                    </tr>
+                `;
+            }).join("");
+
+            marketTableBody.querySelectorAll("tr[data-symbol]").forEach((tr) => {
+                tr.addEventListener("click", () => selectSymbol(tr.dataset.symbol));
+            });
+        }
+
+        function selectSymbol(symbol) {
+            selectedSymbol = symbol;
+            updateChartHeaderFromTicker();
+            renderTable();
+            loadKlines(symbol);
+        }
+
+        /* =========================================================
+           STATYSTYKI OKNA I WYKRES CANVAS HiDPI (OHLCV + SMA)
+           ========================================================= */
+        function updateChartStats() {
+            if (klinesData.length < 2) return;
+            const first = klinesData[0].open;
+            const last = klinesData[klinesData.length - 1].close;
+            const retPct = ((last - first) / first) * 100;
+
+            let minLow = Infinity;
+            let maxHigh = -Infinity;
+            const logRets = [];
+
+            for (let i = 0; i < klinesData.length; i++) {
+                if (klinesData[i].low < minLow) minLow = klinesData[i].low;
+                if (klinesData[i].high > maxHigh) maxHigh = klinesData[i].high;
+                if (i > 0 && klinesData[i - 1].close > 0) {
+                    logRets.push(Math.log(klinesData[i].close / klinesData[i - 1].close));
+                }
+            }
+
+            const meanR = logRets.reduce((a, b) => a + b, 0) / logRets.length;
+            const varR = logRets.reduce((a, b) => a + (b - meanR) ** 2, 0) / Math.max(1, logRets.length - 1);
+            const volPct = Math.sqrt(varR) * 100;
+
+            const retEl = document.getElementById("statPeriodRet");
+            retEl.textContent = formatPercent(retPct);
+            retEl.className = `val ${retPct >= 0 ? "pos" : "neg"}`;
+
+            const quote = getMeta(selectedSymbol).quote;
+            document.getElementById("statPeriodLow").textContent = `${formatPrice(minLow)} ${quote}`;
+            document.getElementById("statPeriodHigh").textContent = `${formatPrice(maxHigh)} ${quote}`;
+            document.getElementById("statVolatility").textContent = `${volPct.toFixed(2)}% / świecę`;
+        }
+
+        function updateOhlcHud(idx) {
+            if (!klinesData.length || idx < 0 || idx >= klinesData.length) return;
+            const c = klinesData[idx];
+            const chg = ((c.close - c.open) / c.open) * 100;
+            const cls = chg >= 0 ? "pos" : "neg";
+            const quote = getMeta(selectedSymbol).quote;
+
+            ohlcHud.innerHTML = `
+                <span>Data:<strong>${formatDateLabel(c.openTime, chartInterval)}</strong></span>
+                <span>O:<strong>${formatPrice(c.open)}</strong></span>
+                <span>H:<strong>${formatPrice(c.high)}</strong></span>
+                <span>L:<strong>${formatPrice(c.low)}</strong></span>
+                <span>C:<strong>${formatPrice(c.close)}</strong></span>
+                <span>Zmiana:<strong class="${cls}">${formatPercent(chg)}</strong></span>
+                <span>Obrót:<strong>${formatCompactVolume(c.quoteVolume)} ${quote}</strong></span>
+            `;
+        }
+
+        function getThemeColors() {
+            const s = getComputedStyle(document.documentElement);
+            return {
+                text: s.getPropertyValue("--text").trim(),
+                muted: s.getPropertyValue("--text-muted").trim(),
+                accent: s.getPropertyValue("--accent").trim(),
+                accent2: s.getPropertyValue("--accent-2").trim(),
+                up: s.getPropertyValue("--up").trim(),
+                down: s.getPropertyValue("--down").trim(),
+                warn: s.getPropertyValue("--warn").trim(),
+                grid: s.getPropertyValue("--grid-line").trim(),
+                axis: s.getPropertyValue("--axis-line").trim()
+            };
+        }
+
+        function setupHiDPI(cnv) {
+            const rect = cnv.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const w = Math.max(1, Math.round(rect.width));
+            const h = Math.max(1, Math.round(rect.height));
+            if (cnv.width !== Math.round(w * dpr) || cnv.height !== Math.round(h * dpr)) {
+                cnv.width = Math.round(w * dpr);
+                cnv.height = Math.round(h * dpr);
+            }
+            const ctx = cnv.getContext("2d");
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            return { ctx, w, h };
+        }
+
+        let chartGeom = null;
+
+        function drawChart() {
+            const { ctx, w, h } = setupHiDPI(canvas);
+            const col = getThemeColors();
+            ctx.clearRect(0, 0, w, h);
+
+            if (!klinesData.length) return;
+
+            const padL = 16;
+            const padR = 76;
+            const padT = 18;
+            const padB = 28;
+            const plotW = w - padL - padR;
+            const totalH = h - padT - padB;
+            const priceH = totalH * 0.74;
+            const volGap = 14;
+            const volTop = padT + priceH + volGap;
+            const volH = totalH - priceH - volGap;
+
+            let minP = Infinity;
+            let maxP = -Infinity;
+            let maxV = 0;
+
+            for (const k of klinesData) {
+                if (k.low < minP) minP = k.low;
+                if (k.high > maxP) maxP = k.high;
+                if (k.quoteVolume > maxV) maxV = k.quoteVolume;
+            }
+
+            const pPad = (maxP - minP) * 0.08 || maxP * 0.02 || 1;
+            minP -= pPad;
+            maxP += pPad;
+            if (maxV <= 0) maxV = 1;
+
+            const n = klinesData.length;
+            const stepX = plotW / n;
+            const toX = (i) => padL + (i + 0.5) * stepX;
+            const toY = (p) => padT + ((maxP - p) / (maxP - minP)) * priceH;
+
+            chartGeom = { padL, padR, padT, padB, plotW, priceH, stepX, n };
+
+            // Siatka pozioma i etykiety ceny po prawej
+            ctx.strokeStyle = col.grid;
+            ctx.fillStyle = col.muted;
+            ctx.lineWidth = 1;
+            ctx.font = "11px -apple-system, BlinkMacSystemFont, sans-serif";
+            const yTicks = 5;
+
+            for (let i = 0; i <= yTicks; i++) {
+                const pv = minP + ((maxP - minP) * i) / yTicks;
+                const cy = toY(pv);
+                ctx.beginPath();
+                ctx.moveTo(padL, cy);
+                ctx.lineTo(w - padR, cy);
+                ctx.stroke();
+
+                ctx.textAlign = "left";
+                ctx.fillText(formatPrice(pv), w - padR + 8, cy + 4);
+            }
+
+            // Pionowa siatka i etykiety daty
+            const xLabelCount = Math.min(6, Math.max(3, Math.floor(plotW / 120)));
+            const xStepIdx = Math.max(1, Math.floor((n - 1) / (xLabelCount - 1)));
+            for (let i = 0; i < n; i += xStepIdx) {
+                const cx = toX(i);
+                ctx.beginPath();
+                ctx.moveTo(cx, padT);
+                ctx.lineTo(cx, h - padB);
+                ctx.stroke();
+
+                ctx.textAlign = "center";
+                ctx.fillText(formatDateLabel(klinesData[i].openTime, chartInterval), cx, h - 8);
+            }
+
+            // Słupki wolumenu (dolny panel)
+            const barW = Math.max(2, Math.min(14, stepX * 0.66));
+            for (let i = 0; i < n; i++) {
+                const k = klinesData[i];
+                const vh = (k.quoteVolume / maxV) * volH;
+                const cx = toX(i);
+                ctx.fillStyle = k.close >= k.open ? "rgba(34, 197, 94, 0.34)" : "rgba(239, 68, 68, 0.34)";
+                ctx.fillRect(cx - barW / 2, volTop + volH - vh, barW, vh);
+            }
+
+            // Linia rozdzielająca cenę od wolumenu
+            ctx.strokeStyle = col.grid;
+            ctx.beginPath();
+            ctx.moveTo(padL, padT + priceH + volGap / 2);
+            ctx.lineTo(w - padR, padT + priceH + volGap / 2);
+            ctx.stroke();
+
+            // Wykres cenowy: Świece OHLC albo Linia z wypełnieniem
+            if (chartType === "candle") {
+                const candleW = Math.max(2, Math.min(14, stepX * 0.68));
+                for (let i = 0; i < n; i++) {
+                    const k = klinesData[i];
+                    const cx = toX(i);
+                    const yO = toY(k.open);
+                    const yC = toY(k.close);
+                    const yH = toY(k.high);
+                    const yL = toY(k.low);
+                    const isUp = k.close >= k.open;
+                    const color = isUp ? col.up : col.down;
+
+                    // Knot
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 1.3;
+                    ctx.beginPath();
+                    ctx.moveTo(cx, yH);
+                    ctx.lineTo(cx, yL);
+                    ctx.stroke();
+
+                    // Korpus
+                    const top = Math.min(yO, yC);
+                    const bodyH = Math.max(1.5, Math.abs(yC - yO));
+                    ctx.fillStyle = color;
+                    ctx.fillRect(cx - candleW / 2, top, candleW, bodyH);
+                }
+            } else {
+                const grad = ctx.createLinearGradient(0, padT, 0, padT + priceH);
+                grad.addColorStop(0, "rgba(56, 189, 248, 0.34)");
+                grad.addColorStop(1, "rgba(56, 189, 248, 0.01)");
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(toX(0), padT + priceH);
+                for (let i = 0; i < n; i++) {
+                    ctx.lineTo(toX(i), toY(klinesData[i].close));
+                }
+                ctx.lineTo(toX(n - 1), padT + priceH);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.strokeStyle = col.accent;
+                ctx.lineWidth = 2.3;
+                ctx.beginPath();
+                for (let i = 0; i < n; i++) {
+                    const cx = toX(i);
+                    const cy = toY(klinesData[i].close);
+                    if (i === 0) ctx.moveTo(cx, cy);
+                    else ctx.lineTo(cx, cy);
+                }
+                ctx.stroke();
+            }
+
+            // Średnie kroczące SMA(7) i SMA(20)
+            function drawSMA(period, color) {
+                const sma = calcSMA(klinesData, period);
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                let started = false;
+                for (let i = 0; i < n; i++) {
+                    if (sma[i] === null) continue;
+                    const cx = toX(i);
+                    const cy = toY(sma[i]);
+                    if (!started) {
+                        ctx.moveTo(cx, cy);
+                        started = true;
+                    } else {
+                        ctx.lineTo(cx, cy);
+                    }
+                }
+                ctx.stroke();
+            }
+
+            if (showSma7.checked) drawSMA(7, col.warn);
+            if (showSma20.checked) drawSMA(20, col.accent2);
+
+            // Linia ostatniej ceny zamknięcia
+            const lastClose = klinesData[n - 1].close;
+            const lastY = toY(lastClose);
+            ctx.save();
+            ctx.strokeStyle = col.accent;
+            ctx.lineWidth = 1.1;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(padL, lastY);
+            ctx.lineTo(w - padR, lastY);
+            ctx.stroke();
+            ctx.restore();
+
+            // Etykieta ostatniej ceny na osi Y
+            ctx.fillStyle = col.accent;
+            ctx.fillRect(w - padR + 2, lastY - 9, padR - 4, 18);
+            ctx.fillStyle = "#0b1120";
+            ctx.font = "bold 10.5px -apple-system, BlinkMacSystemFont, sans-serif";
+            ctx.textAlign = "left";
+            ctx.fillText(formatPrice(lastClose), w - padR + 6, lastY + 3.5);
+
+            // Celownik (crosshair) dla najechanego punktu
+            if (hoverIndex !== null && hoverIndex >= 0 && hoverIndex < n) {
+                const hx = toX(hoverIndex);
+                const hy = toY(klinesData[hoverIndex].close);
+
+                ctx.save();
+                ctx.strokeStyle = col.axis;
+                ctx.lineWidth = 1;
+                ctx.setLineDash([3, 3]);
+                ctx.beginPath();
+                ctx.moveTo(hx, padT);
+                ctx.lineTo(hx, h - padB);
+                ctx.moveTo(padL, hy);
+                ctx.lineTo(w - padR, hy);
+                ctx.stroke();
+                ctx.restore();
+
+                ctx.beginPath();
+                ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+                ctx.fillStyle = col.accent;
+                ctx.fill();
+            }
+        }
+
+        /* =========================================================
+           OBSŁUGA ZDARZEŃ UI I AUTO-ODŚWIEŻANIA
+           ========================================================= */
+        canvas.addEventListener("pointermove", (e) => {
+            if (!chartGeom || !klinesData.length) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const idx = Math.floor((x - chartGeom.padL) / chartGeom.stepX);
+            if (idx >= 0 && idx < klinesData.length) {
+                if (hoverIndex !== idx) {
+                    hoverIndex = idx;
+                    updateOhlcHud(idx);
+                    drawChart();
+                }
+            }
+        });
+
+        canvas.addEventListener("pointerleave", () => {
+            if (hoverIndex !== null) {
+                hoverIndex = null;
+                if (klinesData.length) updateOhlcHud(klinesData.length - 1);
+                drawChart();
+            }
+        });
+
+        document.querySelectorAll("#intervalGroup .seg-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                document.querySelectorAll("#intervalGroup .seg-btn").forEach((b) => b.classList.remove("active"));
+                btn.classList.add("active");
+                chartInterval = btn.dataset.interval;
+                loadKlines(selectedSymbol);
+            });
+        });
+
+        document.querySelectorAll("#limitGroup .seg-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                document.querySelectorAll("#limitGroup .seg-btn").forEach((b) => b.classList.remove("active"));
+                btn.classList.add("active");
+                chartLimit = Number(btn.dataset.limit);
+                loadKlines(selectedSymbol);
+            });
+        });
+
+        document.querySelectorAll("#chartTypeGroup .seg-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                document.querySelectorAll("#chartTypeGroup .seg-btn").forEach((b) => b.classList.remove("active"));
+                btn.classList.add("active");
+                chartType = btn.dataset.type;
+                drawChart();
+            });
+        });
+
+        [showSma7, showSma20].forEach((cb) => cb.addEventListener("change", drawChart));
+        [searchInput, categoryFilter, trendFilter, sortSelect].forEach((el) => {
+            el.addEventListener("input", renderTable);
+            el.addEventListener("change", renderTable);
+        });
+
+        // Klikalne nagłówki kolumn tabeli
+        document.querySelectorAll("thead th.sortable").forEach((th) => {
+            th.addEventListener("click", () => {
+                const key = th.dataset.sort;
+                const [curKey, curDir] = sortSelect.value.split(":");
+                const nextDir = curKey === key && curDir === "desc" ? "asc" : "desc";
+                const candidate = `${key}:${nextDir}`;
+                const hasOpt = Array.from(sortSelect.options).some((o) => o.value === candidate);
+                if (!hasOpt) {
+                    const opt = document.createElement("option");
+                    opt.value = candidate;
+                    opt.textContent = `${th.textContent} (${nextDir === "asc" ? "rosnąco" : "malejąco"})`;
+                    sortSelect.appendChild(opt);
+                }
+                sortSelect.value = candidate;
+                renderTable();
+            });
+        });
+
+        document.getElementById("addTickerBtn").addEventListener("click", addCustomTicker);
+        customTickerInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") addCustomTicker();
+        });
+
+        document.getElementById("refreshBtn").addEventListener("click", () => {
+            loadMarketOverview();
+            loadKlines(selectedSymbol);
+        });
+
+        document.getElementById("retryGlobalBtn").addEventListener("click", loadMarketOverview);
+        document.getElementById("retryChartBtn").addEventListener("click", () => loadKlines(selectedSymbol));
+
+        document.getElementById("themeToggle").addEventListener("click", () => {
+            const root = document.documentElement;
+            const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+            root.setAttribute("data-theme", next);
+            document.getElementById("themeToggle").textContent = next === "dark" ? "☀️" : "🌙";
+            drawChart();
+        });
+
+        function syncAutoRefresh() {
+            if (autoRefreshTimer) {
+                clearInterval(autoRefreshTimer);
+                autoRefreshTimer = null;
+            }
+            if (autoRefreshCheck.checked) {
+                autoRefreshTimer = setInterval(() => {
+                    loadMarketOverview();
+                }, 30000);
+            }
+        }
+
+        autoRefreshCheck.addEventListener("change", syncAutoRefresh);
+
+        window.addEventListener("offline", () => {
+            setStatus("error", "Tryb offline — brak sieci");
+        });
+
+        window.addEventListener("online", () => {
+            loadMarketOverview();
+            loadKlines(selectedSymbol);
+        });
+
+        let resizeTimer = null;
+        window.addEventListener("resize", () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(drawChart, 90);
+        });
+
+        // Start aplikacji
+        loadMarketOverview();
+        loadKlines(selectedSymbol);
+        syncAutoRefresh();
+    </script>
+</body>
+</html>
